@@ -1,23 +1,22 @@
-# Слои backend
+# Карта слоёв
 
 ```mermaid
 flowchart LR
-    HTTP["HTTP: роутеры и main.py"] --> Schema["Pydantic: Create / Update / Read"]
-    HTTP --> Service["Сервисы: права и бизнес-правила"]
-    Service --> Repository["Репозитории: SQLAlchemy"]
-    Repository --> DB[("База данных")]
-    Service --> Error["Доменные ошибки"]
-    Error --> HTTP
+    B["Браузер"] --> R["Router"]
+    R --> S["Schema / Service"]
+    S --> Q["Repository"]
+    Q --> M["Model: PostgreSQL"]
+    C["Core: config, database, JWT"] -.-> R
+    C -.-> Q
 ```
 
-| Слой | Ответственность | Ограничения |
-|------|----------------|-------------|
-| schemas | Поля запросов, ограничения Field, необязательные поля Update, from_attributes для Read | В Create нет id, автора и статуса; неизвестные поля запрещены |
-| repositories | list/get/create/save/delete, SQL и ORM; unit_of_work управляет commit/rollback | Нет FastAPI, HTTPException, Pydantic и проверок ролей |
-| services | Авторство, роли для видимости, состояния теста, публикация, расчёт результата | Нет HTTPException и HTTP-кодов, нет SQL или прямой записи через Session |
-| services/errors.py | NotFoundError, ForbiddenError, ConflictError и другие события | Исключения не знают HTTP-кодов |
-| routers | Путь, HTTP-метод, зависимости, response_model и код успешного ответа | Вызывают сервисы, не выполняют SQL |
-| main.py | Регистрация роутеров и перевод доменных ошибок в HTTP-ответы | Не содержит бизнес-правил |
-| core | Настройки, БД, демоличность, Argon2id | Секреты берутся из окружения; пароли и хеши не выдаются клиенту |
+| Слой | Преподаватель создаёт тест | Студент проходит тест |
+|---|---|---|
+| Router | POST /api/quizzes, teacher/admin | POST /api/quizzes/{quiz_id}/attempts, student |
+| Schema | QuizCreate → QuizRead | AttemptStart → защищённая попытка |
+| Service | Авторство, вопросы, состояние черновика | Одна попытка, сроки, сохранение ответов |
+| Repository | Создать quiz и вложенные questions | Создать attempts, записать attempt_answers |
+| Model | users, categories, quizzes, questions, answer_options | attempts, attempt_answers, results, attempt_events |
+| Ошибка → HTTP | Неверные поля → 422; student → 403 | Повторное начало → 409; нет токена → 401 |
 
-PATCH применяет model_dump(exclude_unset=True, exclude_none=True): пропущенные поля и null не затирают данные. Пустой объект запроса запрещён. За права отвечает сервер, а не переданная клиентом роль. Изменения вложенных объектов и сдача выполняются одной транзакцией.
+Router не выполняет SQL. Service не зависит от HTTP. Пароли обрабатывает Keycloak, секреты находятся в .env. PATCH не затирает отсутствующие поля; транзакция обеспечивает целостность записи.

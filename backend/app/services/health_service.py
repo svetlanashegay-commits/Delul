@@ -5,7 +5,6 @@ from app.core.config import settings
 from app.repositories.health_repository import ping
 from app.repositories.unit_of_work import transaction
 from app.schemas.health import HealthRead
-from app.services.errors import ServiceUnavailableError
 
 
 def read(db: Session) -> HealthRead:
@@ -13,5 +12,6 @@ def read(db: Session) -> HealthRead:
         with transaction(db):
             ping(db)
     except SQLAlchemyError:
-        raise ServiceUnavailableError("Database unavailable") from None
-    return HealthRead(status="ok", environment=settings.environment, database="ok")
+        return HealthRead(status="degraded", environment=settings.environment,
+                          database="down", services={"database": "down"})
+    return HealthRead(status="ok", environment=settings.environment, database="ok", services={"database": "up"})
