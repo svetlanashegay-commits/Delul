@@ -1,64 +1,84 @@
 # Модель данных Delul
 
-Актуальна для учебного API модулей 1–6 из api.md. Восемь таблиц, во всех UUID id — первичный ключ. Новая начальная миграция содержит всю эту схему.
+Схема соответствует текущим SQLAlchemy-моделям. Пароли находятся только в Keycloak. Идентичность пользователя — пара keycloak_issuer и keycloak_id.
 
 ## Таблицы
 
-| Таблица | Поля | Ограничения |
-|---------|------|-------------|
-| users | id, email, full_name, role, group_name, password_hash | email уникален; role: teacher/student/admin; имя и email непустые; группе student нужна непустая group_name |
-| categories | id, name, description, created_at | name уникален, created_at задаётся БД |
-| quizzes | id, title, author_id, category_id, status, results_released_at | автор и категория обязательны; статусы draft/published/closed; results_released_at допустим только для closed |
-| questions | id, quiz_id, text, explanation, position | пара quiz_id/position уникальна |
-| answer_options | id, question_id, text, is_correct, position | пара question_id/position уникальна; position от 1; порядок вариантов устойчив |
-| attempts | id, user_id, quiz_id, status, submitted_at | in_progress: submitted_at NULL; submitted: время обязательно |
-| attempt_answers | id, attempt_id, question_id, answer_option_id | пара attempt_id/question_id уникальна; answer_option_id может быть NULL для пропуска |
-| results | id, attempt_id, score, max_score, graded_at | attempt_id уникален; 0 ≤ score ≤ max_score; max_score ≥ 0 |
+| Таблица | Поля |
+|---|---|
+| categories | id, name, description, created_at |
+| users | id, email, full_name, role, group_name, keycloak_id, keycloak_issuer |
+| auth_sessions | id, user_id, token_hash, expires_at |
+| quizzes | id, title, author_id, category_id, status, results_released_at, time_limit_minutes |
+| attempts | id, user_id, quiz_id, status, submitted_at, started_at, deadline_at, last_seen_at, browser_token_hash, focus_count, blocked_reason, question_order, option_order |
+| questions | id, quiz_id, text, explanation, position |
+| answer_options | id, question_id, text, is_correct, position |
+| attempt_events | id, attempt_id, event_id, kind, occurred_at |
+| results | id, attempt_id, score, max_score, graded_at |
+| attempt_answers | id, attempt_id, question_id, answer_option_id |
 
-password_hash — необязательный хеш PBKDF2-SHA256, добавленный по новому заданию о регистрации. Открытых паролей и токенов нет. У демопользователей seed хеш NULL, поэтому их нельзя использовать для проверки login. Это изменение заменяет прежний план входа через Keycloak; Keycloak сейчас не используется.
+## Ограничения и связи
 
-## Связи
-
-- Один пользователь teacher или admin создаёт много тестов: quizzes.author_id → users.id.
-- Одна категория содержит много тестов: quizzes.category_id → categories.id.
-- Один тест содержит много вопросов: questions.quiz_id → quizzes.id.
-- Один вопрос содержит много вариантов: answer_options.question_id → questions.id.
-- Один студент проходит много попыток: attempts.user_id → users.id.
-- Один тест имеет много попыток: attempts.quiz_id → quizzes.id.
-- Одна попытка содержит много ответов: attempt_answers.attempt_id → attempts.id.
-- Один вопрос встречается во многих ответах: attempt_answers.question_id → questions.id.
-- Один вариант может быть выбран во многих ответах: attempt_answers.answer_option_id → answer_options.id.
-- Одной завершённой попытке соответствует один результат: results.attempt_id → attempts.id, UNIQUE.
-
-Все десять FK имеют ON DELETE RESTRICT. Удаление черновика без попыток сервис выполняет в порядке варианты → вопросы → тест. История попыток не удаляется каскадом.
+- `categories` UNIQUE (name).
+- `users` CHECK `role <> 'student' OR (group_name IS NOT NULL AND length(trim(group_name)) > 0)`.
+- `users` CHECK `length(trim(email)) > 0`.
+- `users` UNIQUE (email).
+- `users` UNIQUE (keycloak_issuer, keycloak_id).
+- `users` CHECK `length(trim(full_name)) > 0`.
+- `users` CHECK `role IN ('teacher', 'student', 'admin')`.
+- `users` CHECK `(keycloak_id IS NULL AND keycloak_issuer IS NULL) OR (keycloak_id IS NOT NULL AND keycloak_issuer IS NOT NULL)`.
+- `auth_sessions.user_id` → `users.id`; ON DELETE CASCADE.
+- `auth_sessions` UNIQUE (token_hash).
+- `quizzes.category_id` → `categories.id`; ON DELETE RESTRICT.
+- `quizzes.author_id` → `users.id`; ON DELETE RESTRICT.
+- `quizzes` CHECK `time_limit_minutes BETWEEN 1 AND 180`.
+- `quizzes` CHECK `results_released_at IS NULL OR status = 'closed'`.
+- `quizzes` CHECK `status IN ('draft', 'published', 'closed')`.
+- `attempts.quiz_id` → `quizzes.id`; ON DELETE RESTRICT.
+- `attempts.user_id` → `users.id`; ON DELETE RESTRICT.
+- `attempts` UNIQUE (user_id, quiz_id).
+- `attempts` CHECK `(status = 'in_progress' AND submitted_at IS NULL) OR (status IN ('submitted', 'blocked', 'expired') AND submitted_at IS NOT NULL)`.
+- `attempts` CHECK `status IN ('in_progress', 'submitted', 'blocked', 'expired')`.
+- `questions.quiz_id` → `quizzes.id`; ON DELETE RESTRICT.
+- `questions` UNIQUE (quiz_id, position).
+- `answer_options.question_id` → `questions.id`; ON DELETE RESTRICT.
+- `answer_options` UNIQUE (question_id, position).
+- `answer_options` CHECK `position >= 1`.
+- `attempt_events.attempt_id` → `attempts.id`; ON DELETE RESTRICT.
+- `attempt_events` UNIQUE (attempt_id, event_id).
+- `results.attempt_id` → `attempts.id`; ON DELETE RESTRICT.
+- `results` CHECK `max_score >= 0`.
+- `results` CHECK `score >= 0 AND score <= max_score`.
+- `results` UNIQUE (attempt_id).
+- `attempt_answers.answer_option_id` → `answer_options.id`; ON DELETE RESTRICT.
+- `attempt_answers.attempt_id` → `attempts.id`; ON DELETE RESTRICT.
+- `attempt_answers.question_id` → `questions.id`; ON DELETE RESTRICT.
+- `attempt_answers` UNIQUE (attempt_id, question_id).
 
 ## ER-диаграмма
 
 ```mermaid
 erDiagram
-    users ||--o{ quizzes : creates
-    categories ||--o{ quizzes : groups
-    quizzes ||--o{ questions : contains
-    questions ||--o{ answer_options : contains
-    users ||--o{ attempts : submits
-    quizzes ||--o{ attempts : receives
-    attempts ||--o{ attempt_answers : contains
-    questions ||--o{ attempt_answers : answered
-    answer_options |o--o{ attempt_answers : selected
-    attempts ||--o| results : produces
+    categories {
+        uuid id PK
+        string name
+        string description
+        string created_at
+    }
     users {
         uuid id PK
-        string email UK
+        string email
         string full_name
         string role
         string group_name
-        string password_hash
+        uuid keycloak_id
+        string keycloak_issuer
     }
-    categories {
+    auth_sessions {
         uuid id PK
-        string name UK
-        text description
-        datetime created_at
+        uuid user_id FK
+        string token_hash
+        string expires_at
     }
     quizzes {
         uuid id PK
@@ -66,28 +86,51 @@ erDiagram
         uuid author_id FK
         uuid category_id FK
         string status
-        datetime results_released_at
-    }
-    questions {
-        uuid id PK
-        uuid quiz_id FK
-        text text
-        text explanation
-        int position
-    }
-    answer_options {
-        uuid id PK
-        uuid question_id FK
-        text text
-        boolean is_correct
-        int position
+        string results_released_at
+        int time_limit_minutes
     }
     attempts {
         uuid id PK
         uuid user_id FK
         uuid quiz_id FK
         string status
-        datetime submitted_at
+        string submitted_at
+        string started_at
+        string deadline_at
+        string last_seen_at
+        string browser_token_hash
+        int focus_count
+        string blocked_reason
+        string question_order
+        string option_order
+    }
+    questions {
+        uuid id PK
+        uuid quiz_id FK
+        string text
+        string explanation
+        int position
+    }
+    answer_options {
+        uuid id PK
+        uuid question_id FK
+        string text
+        string is_correct
+        int position
+    }
+    attempt_events {
+        uuid id PK
+        uuid attempt_id FK
+        uuid event_id
+        string kind
+        string occurred_at
+    }
+    results {
+        uuid id PK
+        uuid attempt_id FK
+        int score
+        int max_score
+        string graded_at
     }
     attempt_answers {
         uuid id PK
@@ -95,19 +138,19 @@ erDiagram
         uuid question_id FK
         uuid answer_option_id FK
     }
-    results {
-        uuid id PK
-        uuid attempt_id FK,UK
-        int score
-        int max_score
-        datetime graded_at
-    }
+    users ||--o{ auth_sessions : "user_id"
+    categories ||--o{ quizzes : "category_id"
+    users ||--o{ quizzes : "author_id"
+    quizzes ||--o{ attempts : "quiz_id"
+    users ||--o{ attempts : "user_id"
+    quizzes ||--o{ questions : "quiz_id"
+    questions ||--o{ answer_options : "question_id"
+    attempts ||--o{ attempt_events : "attempt_id"
+    attempts ||--o{ results : "attempt_id"
+    answer_options ||--o{ attempt_answers : "answer_option_id"
+    attempts ||--o{ attempt_answers : "attempt_id"
+    questions ||--o{ attempt_answers : "question_id"
 ```
 
-## Проверки в сервисах
-
-Проверка роли автора и студента, принадлежности вопросов тесту и вариантов вопросу, полноты ответов, единственного правильного варианта и запрета изменений после публикации выполняется сервисами. Отдельные FK не заменяют эти проверки.
-
-Студенту GET теста не выдаёт is_correct и explanation. Баллы выдаются сразу после сдачи; прежний сценарий отложенного открытия результатов заменён новым заданием. results_released_at сохранён для совместимости; отдельного просмотра разбора ошибок пока нет.
-
-Начальная миграция предназначена для пустой БД; существующую вручную созданную схему нужно предварительно сопоставить. Тесты создают отдельную временную БД и не используют рабочие данные.
+auth_sessions — неиспользуемая таблица прежней cookie-авторизации, сохранённая для совместимости истории. API не принимает её cookie. Новые входы выполняются через Keycloak.
+Многие студенты проходят многие тесты через промежуточную таблицу attempts. UNIQUE(user_id, quiz_id) ограничивает прохождение одной попыткой.
