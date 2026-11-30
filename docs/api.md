@@ -29,3 +29,7 @@
 | GET | /api/quizzes/{quiz_id}/attempts | teacher-владелец, admin | 200, результаты и события | US-2, US-3, US-4 | attempts, attempt_answers, results, attempt_events, quizzes, users |
 
 Связь данных: users → quizzes → questions → answer_options; users и quizzes → attempts → attempt_answers/results/attempt_events. categories группирует quizzes. Старые auth_sessions не используются для авторизации; сохранены в истории БД без активных cookie endpoints. Все таблицы описаны в er-diagram.md.
+
+## AI-разбор
+
+GET /api/attempts/{attempt_id}/review — собственные опубликованные результаты. POST /api/attempts/{attempt_id}/questions/{question_id}/explanation — пояснение на ko/kk/en/ru и уточняющий вопрос. Только student-владелец; до открытия результатов 409, чужая попытка 404. AI не меняет оценку. Таблицы: attempts, quizzes, questions, answer_options, attempt_answers. Истории: US-4.

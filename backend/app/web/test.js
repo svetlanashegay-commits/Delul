@@ -11,7 +11,7 @@ async function api(path, options = {}) {
     headers: {"Content-Type": "application/json", ...(await oidcHeaders()), ...(options.headers || {})}});
   if (response.status === 204) return null;
   const body = await response.json();
-  if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "РџСЂРѕРІРµСЂСЊС‚Рµ РІРІРµРґС‘РЅРЅС‹Рµ РґР°РЅРЅС‹Рµ.");
+  if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Проверьте введённые данные.");
   return body;
 }
 const post = (path, data, options = {}) => api(path, {method: "POST", body: JSON.stringify(data), ...options});
@@ -28,8 +28,8 @@ function apply(data) {
 function renderQuestion() {
   if (!quiz || !active || active.status !== "in_progress") return;
   const q = quiz.questions[index];
-  $("progress").textContent = `Р’РѕРїСЂРѕСЃ ${index + 1} РёР· ${quiz.questions.length} В· РїСЂРµРґСѓРїСЂРµР¶РґРµРЅРёР№ ${active.focus_count} РёР· 2`;
-  $("question-text").textContent = q.text; $("choices").replaceChildren(element("legend", "Р’С‹Р±РµСЂРёС‚Рµ РѕС‚РІРµС‚"));
+  $("progress").textContent = `Вопрос ${index + 1} из ${quiz.questions.length} · предупреждений ${active.focus_count} из 2`;
+  $("question-text").textContent = q.text; $("choices").replaceChildren(element("legend", "Выберите ответ"));
   for (const option of q.options) {
     const label = element("label", "", "option"), radio = element("input");
     radio.type = "radio"; radio.name = "answer"; radio.value = option.id;
@@ -38,7 +38,7 @@ function renderQuestion() {
     label.append(radio, element("span", option.text)); $("choices").append(label);
   }
   $("previous").disabled = index === 0; $("next").disabled = index === quiz.questions.length - 1;
-  $("save-status").textContent = pending.size ? "РЎРѕС…СЂР°РЅРµРЅРёРµ РѕС‚РІРµС‚Р°вЂ¦" : "РћС‚РІРµС‚С‹ СЃРѕС…СЂР°РЅРµРЅС‹ РЅР° СЃРµСЂРІРµСЂРµ";
+  $("save-status").textContent = pending.size ? "Сохранение ответа…" : "Ответы сохранены на сервере";
 }
 async function flushAnswers() {
   if (saving || !pending.size || !active || active.status !== "in_progress" || away) return;
@@ -48,7 +48,7 @@ async function flushAnswers() {
       answers: [...batch].map(([question_id, answer_option_id]) => ({question_id, answer_option_id}))})});
     for (const [key, value] of batch) {answers.set(key, value); if (pending.get(key) === value) pending.delete(key);}
     apply(data); notice();
-  } catch (error) {notice("РћС‚РІРµС‚ РїРѕРєР° РЅРµ СЃРѕС…СЂР°РЅС‘РЅ: " + error.message);} finally {saving = false;}
+  } catch (error) {notice("Ответ пока не сохранён: " + error.message);} finally {saving = false;}
   renderQuestion();
 }
 function tick() {
@@ -58,23 +58,23 @@ function tick() {
   if (!left) {$("question-card").hidden = true; $("finish-test").disabled = true; endAttempt(false);}
 }
 function closeAttempt(data) {
-  active = data; away = false; pending.clear(); quiz = null; sessionStorage.removeItem("delul_attempt");
+  active = data; $("ai-panel").hidden = true; away = false; pending.clear(); quiz = null; sessionStorage.removeItem("delul_attempt");
   sessionStorage.removeItem("delul_focus_event"); screen("result");
-  const titles = {submitted: "РўРµСЃС‚ Р·Р°РІРµСЂС€С‘РЅ", expired: "Р’СЂРµРјСЏ РёСЃС‚РµРєР»Рѕ", blocked: "Р”РѕСЃС‚СѓРї Рє РїРѕРїС‹С‚РєРµ Р·Р°РєСЂС‹С‚"};
+  const titles = {submitted: "Тест завершён", expired: "Время истекло", blocked: "Доступ к попытке закрыт"};
   const reasons = {focus_lost: "Повторный уход из вкладки или полного экрана."};
-  $("result-title").textContent = titles[data.status] || "РџРѕРїС‹С‚РєР° РЅРµРґРѕСЃС‚СѓРїРЅР°";
-  $("result-text").textContent = data.status === "blocked" ? (reasons[data.blocked_reason] || "РџРѕРїС‹С‚РєР° Р·Р°Р±Р»РѕРєРёСЂРѕРІР°РЅР°.") : `РЎРѕС…СЂР°РЅС‘РЅРЅС‹Р№ СЂРµР·СѓР»СЊС‚Р°С‚: ${data.score ?? 0} РёР· ${data.max_score ?? 0}.`;
+  $("result-title").textContent = titles[data.status] || "Попытка недоступна";
+  $("result-text").textContent = data.status === "blocked" ? (reasons[data.blocked_reason] || "Попытка заблокирована.") : `Сохранённый результат: ${data.score ?? 0} из ${data.max_score ?? 0}.`;
   $("question-text").textContent = ""; $("choices").replaceChildren();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 async function endAttempt(ask = true) {
   if (!active || active.status !== "in_progress" || saving || ending) return;
   if (ask && !finishArmed) {
-    finishArmed = true; $("finish-test").textContent = "РќР°Р¶РјРёС‚Рµ РµС‰С‘ СЂР°Р·, С‡С‚РѕР±С‹ Р·Р°РІРµСЂС€РёС‚СЊ";
-    setTimeout(() => {finishArmed = false; $("finish-test").textContent = "Р—Р°РІРµСЂС€РёС‚СЊ С‚РµСЃС‚";}, 6000);
+    finishArmed = true; $("finish-test").textContent = "Нажмите ещё раз, чтобы завершить";
+    setTimeout(() => {finishArmed = false; $("finish-test").textContent = "Завершить тест";}, 6000);
     return;
   }
-  await flushAnswers(); if (pending.size) {notice("РЎРЅР°С‡Р°Р»Р° РґРѕР¶РґРёС‚РµСЃСЊ СЃРѕС…СЂР°РЅРµРЅРёСЏ РѕС‚РІРµС‚РѕРІ."); return;}
+  await flushAnswers(); if (pending.size) {notice("Сначала дождитесь сохранения ответов."); return;}
   ending = true;
   try {apply(await post(`/attempts/${active.id}/submit`, {attempt_token: accessKey}));} catch (error) {notice(error.message);} finally {ending = false;}
 }
@@ -104,18 +104,19 @@ async function returnToExam() {
 async function listTests() {
   notice(); active = null; screen("catalog"); $("quiz-list").replaceChildren();
   const [page, attempts] = await Promise.all([api("/quizzes?limit=100"), api("/attempts/me?limit=100")]);
-  if (!page.items.length) $("quiz-list").append(element("p", "РћРїСѓР±Р»РёРєРѕРІР°РЅРЅС‹С… С‚РµСЃС‚РѕРІ РїРѕРєР° РЅРµС‚."));
+  if (!page.items.length) $("quiz-list").append(element("p", "Опубликованных тестов пока нет."));
   for (const item of page.items) {
     const card = element("article", "", "card"), previous = attempts.items.find(a => a.quiz_id === item.id);
-    card.append(element("h2", item.title), element("p", `${item.time_limit_minutes} РјРёРЅСѓС‚ В· РѕРґРЅР° РїРѕРїС‹С‚РєР°`));
-    if (previous) {card.append(element("p", `РџРѕРїС‹С‚РєР° СѓР¶Рµ РЅР°С‡Р°С‚Р°. РЎС‚Р°С‚СѓСЃ: ${previous.status}.`));
+    card.append(element("h2", item.title), element("p", `${item.time_limit_minutes} минут · одна попытка`));
+    if (previous && ["submitted", "expired"].includes(previous.status)) {const reviewButton=element("button", "Разобрать ошибки"); reviewButton.onclick=()=>closeAttempt(previous); card.append(reviewButton);}
+    if (previous) {card.append(element("p", `Попытка уже начата. Статус: ${previous.status}.`));
       const saved = JSON.parse(sessionStorage.getItem("delul_attempt") || "null");
       if (previous.status === "in_progress" && saved && saved.id === previous.id) {
-        const button = element("button", "РџСЂРѕРґРѕР»Р¶РёС‚СЊ РІ СЌС‚РѕР№ РІРєР»Р°РґРєРµ"); button.onclick = () => resume(saved); card.append(button);
+        const button = element("button", "Продолжить в этой вкладке"); button.onclick = () => resume(saved); card.append(button);
       }
     } else {
-      const button = element("button", "РџСЂРѕС‡РёС‚Р°С‚СЊ РїСЂР°РІРёР»Р°"); button.onclick = () => {
-        chosen = item; $("rules-title").textContent = item.title; $("duration").textContent = `Р’СЂРµРјСЏ: ${item.time_limit_minutes} РјРёРЅСѓС‚.`;
+      const button = element("button", "Прочитать правила"); button.onclick = () => {
+        chosen = item; $("rules-title").textContent = item.title; $("duration").textContent = `Время: ${item.time_limit_minutes} минут.`;
         $("accept-rules").checked = false; $("start-test").disabled = true; screen("rules");
       }; card.append(button);
     } $("quiz-list").append(card);
@@ -128,7 +129,7 @@ async function resume(saved) {
 }
 async function loadAccount() {
   const user = await api("/auth/me"); $("account").textContent = user.full_name; $("logout").hidden = false;
-  if (user.role !== "student") {screen("catalog"); $("quiz-list").replaceChildren(element("p", "Р­С‚Р° СЃС‚СЂР°РЅРёС†Р° РїСЂРµРґРЅР°Р·РЅР°С‡РµРЅР° РґР»СЏ СЃС‚СѓРґРµРЅС‚РѕРІ. РЈРїСЂР°РІР»РµРЅРёРµ С‚РµСЃС‚Р°РјРё Рё РїСЂРѕСЃРјРѕС‚СЂ РїРѕРїС‹С‚РѕРє РґРѕСЃС‚СѓРїРЅС‹ С‡РµСЂРµР· Swagger /api/docs.")); return;}
+  if (user.role !== "student") {screen("catalog"); $("quiz-list").replaceChildren(element("p", "Эта страница предназначена для студентов. Управление тестами и просмотр попыток доступны через Swagger /api/docs.")); return;}
   await listTests();
 }
 $("keycloak-login").onclick = () => oidcLogin().catch(error => notice(error.message));
@@ -168,3 +169,28 @@ setInterval(async () => {
   try { await post(`/attempts/${active.id}/events`, {attempt_token: accessKey, event_id: crypto.randomUUID(), kind: "mouse_activity"}); }
   catch { mouseActivity = true; }
 }, 30000);
+
+let reviewQuestions = [];
+$("ai-review").onclick = async () => {
+  try {
+    reviewQuestions = await api(`/attempts/${active.id}/review`);
+    $("ai-panel").hidden = false; $("ai-question").replaceChildren();
+    for (const q of reviewQuestions) {const option = element("option", q.text); option.value=q.id; $("ai-question").append(option);}
+    $("ai-question").onchange();
+  } catch (error) {notice(error.message);}
+};
+$("ai-question").onchange = () => {
+  const q = reviewQuestions.find(q => q.id === $("ai-question").value);
+  $("ai-chat").replaceChildren(); $("ai-message").value="";
+  $("ai-original").textContent = q ? `Ваш ответ: ${q.selected_answer || "Пропущен"}. Правильный: ${q.correct_answer}. ${q.teacher_explanation}` : "";
+};
+$("ai-ask").onclick = async () => {
+  $("ai-ask").disabled = true;
+  try {
+    const message = $("ai-message").value.trim();
+    const data = await post(`/attempts/${active.id}/questions/${$("ai-question").value}/explanation`, {language:$("ai-language").value, message:message || null});
+    if (message) $("ai-chat").append(element("p", "Вы: " + message));
+    $("ai-chat").append(element("p", [data.warning, data.explanation, data.correct_answer_explanation, data.next_step].filter(Boolean).join("\n")));
+    $("ai-message").value="";
+  } catch(error) {notice(error.message);} finally {$("ai-ask").disabled=false;}
+};
