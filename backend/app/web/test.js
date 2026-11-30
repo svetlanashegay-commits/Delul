@@ -61,7 +61,7 @@ function closeAttempt(data) {
   active = data; away = false; pending.clear(); quiz = null; sessionStorage.removeItem("delul_attempt");
   sessionStorage.removeItem("delul_focus_event"); screen("result");
   const titles = {submitted: "РўРµСЃС‚ Р·Р°РІРµСЂС€С‘РЅ", expired: "Р’СЂРµРјСЏ РёСЃС‚РµРєР»Рѕ", blocked: "Р”РѕСЃС‚СѓРї Рє РїРѕРїС‹С‚РєРµ Р·Р°РєСЂС‹С‚"};
-  const reasons = {focus_lost: "Р—Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅ РїРѕРІС‚РѕСЂРЅС‹Р№ СѓС…РѕРґ РёР· РІРєР»Р°РґРєРё РёР»Рё РїРѕР»РЅРѕРіРѕ СЌРєСЂР°РЅР°.", connection_lost: "РќРµ Р±С‹Р»Рѕ СЃРІСЏР·Рё СЃ СЃРµСЂРІРµСЂРѕРј Р±РѕР»РµРµ 45 СЃРµРєСѓРЅРґ."};
+  const reasons = {focus_lost: "Повторный уход из вкладки или полного экрана."};
   $("result-title").textContent = titles[data.status] || "РџРѕРїС‹С‚РєР° РЅРµРґРѕСЃС‚СѓРїРЅР°";
   $("result-text").textContent = data.status === "blocked" ? (reasons[data.blocked_reason] || "РџРѕРїС‹С‚РєР° Р·Р°Р±Р»РѕРєРёСЂРѕРІР°РЅР°.") : `РЎРѕС…СЂР°РЅС‘РЅРЅС‹Р№ СЂРµР·СѓР»СЊС‚Р°С‚: ${data.score ?? 0} РёР· ${data.max_score ?? 0}.`;
   $("question-text").textContent = ""; $("choices").replaceChildren();
@@ -154,5 +154,17 @@ window.addEventListener("beforeunload", event => {if (active?.status === "in_pro
 for (const type of ["copy", "cut", "contextmenu", "dragstart"]) document.addEventListener(type, event => {if (active?.status === "in_progress") event.preventDefault();});
 document.addEventListener("keydown", event => {if (active?.status === "in_progress" && (event.ctrlKey || event.metaKey) && ["c", "x", "a", "p", "s"].includes(event.key.toLowerCase())) event.preventDefault();});
 setInterval(tick, 1000);
-setInterval(async () => {if (active?.status !== "in_progress" || away || saving) return; try {apply(await post(`/attempts/${active.id}/heartbeat`, {attempt_token: accessKey})); flushAnswers();} catch {notice("РќРµС‚ СЃРІСЏР·Рё СЃ СЃРµСЂРІРµСЂРѕРј. Р•СЃР»Рё РѕРЅР° РЅРµ РІРѕСЃСЃС‚Р°РЅРѕРІРёС‚СЃСЏ Р·Р° 45 СЃРµРєСѓРЅРґ, РїРѕРїС‹С‚РєР° Р·Р°РєСЂРѕРµС‚СЃСЏ.");}}, 5000);
+setInterval(async () => {if (active?.status !== "in_progress" || away || saving) return; try {apply(await post(`/attempts/${active.id}/heartbeat`, {attempt_token: accessKey})); flushAnswers();} catch {notice("Нет связи. После восстановления ответы будут отправлены; таймер продолжает идти.");}}, 5000);
 oidcReady().then(loadAccount).catch(error => {screen("auth"); notice(error.message);});
+
+// Only a 30-second activity marker: no coordinates, clicks or off-page tracking.
+let mouseActivity = false;
+document.addEventListener("pointermove", event => {
+  if (event.pointerType === "mouse" && active?.status === "in_progress" && !away) mouseActivity = true;
+}, {passive: true});
+setInterval(async () => {
+  if (!mouseActivity || active?.status !== "in_progress" || away || document.hidden) return;
+  mouseActivity = false;
+  try { await post(`/attempts/${active.id}/events`, {attempt_token: accessKey, event_id: crypto.randomUUID(), kind: "mouse_activity"}); }
+  catch { mouseActivity = true; }
+}, 30000);

@@ -28,7 +28,7 @@ class AnswersSave(AttemptToken):
 
 class FocusLost(AttemptToken):
     event_id: UUID
-    kind: Literal["hidden", "blur", "fullscreen_exit", "pagehide"]
+    kind: Literal["hidden", "blur", "fullscreen_exit", "pagehide", "mouse_activity"]
 
 
 class ProtectedRead(AttemptRead):
@@ -38,7 +38,15 @@ class ProtectedRead(AttemptRead):
     server_time: datetime
 
 
+class EventRead(InputModel):
+    event_id: UUID
+    kind: str
+    occurred_at: datetime
+
+
 class TeacherAttemptRead(AttemptRead):
     user_id: UUID
     full_name: str
     group_name: str | None
+
+    events: list[EventRead] = Field(default_factory=list)

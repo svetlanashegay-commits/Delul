@@ -19,9 +19,17 @@ class Settings:
     keycloak_jwks_url: str
     keycloak_audience: str
     keycloak_client_id: str
+    llm_provider: str
+    llm_base_url: str
+    llm_model: str
+    llm_timeout_seconds: float
 
 
 settings = Settings(
+    llm_provider=os.getenv("LLM_PROVIDER", "ollama"),
+    llm_base_url=os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434"),
+    llm_model=os.getenv("LLM_MODEL", "qwen2.5:3b"),
+    llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "30")),
     app_name=os.getenv("APP_NAME", "Delul"),
     environment=os.getenv("ENVIRONMENT", "local"),
     database_url=os.getenv("DATABASE_URL", ""),
@@ -49,3 +57,8 @@ if (
     )
 ):
     raise ValueError("Keycloak issuer and JWKS must use HTTPS outside local mode")
+
+if settings.llm_provider not in {"ollama", "fake"}:
+    raise ValueError("LLM_PROVIDER must be ollama or fake")
+if not 0 < settings.llm_timeout_seconds <= 300:
+    raise ValueError("LLM_TIMEOUT_SECONDS must be positive and at most 300")

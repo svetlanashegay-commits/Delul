@@ -168,7 +168,7 @@ def test_server_deadline_and_heartbeat_are_authoritative(secure, monkeypatch):
     assert db.scalar(select(func.count()).select_from(Result)) == 1
 
 
-def test_missing_heartbeat_closes_access_permanently(secure, monkeypatch):
+def test_missing_heartbeat_does_not_block_access(secure, monkeypatch):
     client, _, _, _, _ = secure
     fixed = datetime.now(UTC)
     monkeypatch.setattr(service, "now", lambda: fixed)
@@ -178,9 +178,9 @@ def test_missing_heartbeat_closes_access_permanently(secure, monkeypatch):
         f"/api/attempts/{data['id']}/heartbeat",
         json={"attempt_token": data["attempt_token"]},
     )
-    assert response.json()["status"] == "blocked"
-    assert response.json()["blocked_reason"] == "connection_lost"
-    assert client.get("/api/attempts/me").json()["items"][0]["status"] == "blocked"
+    assert response.json()["status"] == "in_progress"
+    assert response.json().get("blocked_reason") is None
+    assert client.get("/api/attempts/me").json()["items"][0]["status"] == "in_progress"
 
 
 def test_foreign_session_and_modified_tokens_are_rejected(secure):
@@ -259,7 +259,7 @@ def test_author_reviews_attempts_but_other_users_cannot(secure):
 
 
 
-def test_leaving_until_after_deadline_still_records_connection_block(
+def test_reconnecting_after_deadline_expires_without_connection_block(
     secure, monkeypatch
 ):
     client, _, _, _, _ = secure
@@ -271,4 +271,20 @@ def test_leaving_until_after_deadline_still_records_connection_block(
         f"/api/attempts/{data['id']}/heartbeat",
         json={"attempt_token": data["attempt_token"]},
     )
-    assert response.json()["status"] == "blocked"
+    assert response.json()["status"] == "expired"
+
+
+def test_mouse_activity_is_logged_without_warning_and_visible_to_teacher(secure):
+    client, _, identity, quiz_id, _ = secure
+    data = start(secure)
+    body = {"attempt_token": data["attempt_token"], "event_id": str(uuid4()), "kind": "mouse_activity"}
+    for _ in range(2):
+        response = client.post(f"/api/attempts/{data['id']}/events", json=body)
+        assert response.status_code == 200
+        assert response.json()["focus_count"] == 0
+        assert response.json()["status"] == "in_progress"
+    identity.demo_user_email = "teacher@demo.kz"
+    review = client.get(f"/api/quizzes/{quiz_id}/attempts")
+    assert review.status_code == 200
+    assert len(review.json()[0]["events"]) == 1
+    assert review.json()[0]["events"][0]["kind"] == "mouse_activity"

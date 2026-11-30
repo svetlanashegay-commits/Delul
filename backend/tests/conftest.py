@@ -13,6 +13,7 @@ os.environ["DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
 
 from app.core import deps
 from app.core.database import Base, get_db
+from app.llm.client import FakeLLMClient, get_llm_client
 from app.main import app
 from app.models import User
 from seed import seed
@@ -57,3 +58,10 @@ def demo(monkeypatch):
         finally:
             app.dependency_overrides.clear()
     engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def isolated_llm():
+    app.dependency_overrides[get_llm_client] = FakeLLMClient
+    yield
+    app.dependency_overrides.pop(get_llm_client, None)

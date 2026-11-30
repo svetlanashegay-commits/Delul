@@ -96,5 +96,5 @@ def test_health_database_success_and_failure(demo, monkeypatch):
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["status"] == "degraded"
-    assert response.json()["services"] == {"database": "down"}
+    assert response.json()["services"]["database"] == "down"
     assert "secret" not in response.text

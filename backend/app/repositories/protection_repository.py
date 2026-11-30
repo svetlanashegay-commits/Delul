@@ -76,3 +76,8 @@ def for_quiz(db: Session, quiz_id: UUID):
         .order_by(Attempt.started_at, Attempt.id)
         .with_for_update()
     ).all()
+
+
+def events(db: Session, attempt_id: UUID):
+    rows = db.scalars(select(AttemptEvent).where(AttemptEvent.attempt_id == attempt_id).order_by(AttemptEvent.occurred_at, AttemptEvent.id)).all()
+    return [{"event_id": row.event_id, "kind": row.kind, "occurred_at": row.occurred_at} for row in rows]

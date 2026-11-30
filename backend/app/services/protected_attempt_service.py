@@ -20,7 +20,6 @@ from app.services.errors import (
 from app.services.quiz_service import get_quiz, present
 from app.services.transactions import transaction
 
-HEARTBEAT_GRACE_SECONDS = 45
 FOCUS_LIMIT = 2
 
 
@@ -64,14 +63,7 @@ def advance(db, attempt):
         finish(db, attempt, "expired", "time_limit")
         return
     deadline = utc(attempt.deadline_at)
-    lease_end = (
-        utc(attempt.last_seen_at) + timedelta(seconds=HEARTBEAT_GRACE_SECONDS)
-        if attempt.last_seen_at
-        else deadline
-    )
-    if lease_end < deadline and now() > lease_end:
-        finish(db, attempt, "blocked", "connection_lost")
-    elif deadline <= now():
+    if deadline <= now():
         finish(db, attempt, "expired", "time_limit")
 
 
@@ -252,7 +244,8 @@ def focus_lost(db, attempt_id, user, payload):
                     "kind": payload.kind,
                 },
             )
-            attempt.focus_count += 1
+            if payload.kind != "mouse_activity":
+                attempt.focus_count += 1
             repository.save(db, attempt)
             if attempt.focus_count >= FOCUS_LIMIT:
                 finish(db, attempt, "blocked", "focus_lost")
@@ -295,6 +288,7 @@ def teacher_attempts(db, quiz_id, user):
                 user_id=a.user_id,
                 full_name=u.full_name,
                 group_name=u.group_name,
+                events=repository.events(db, a.id),
             )
             for a, u in values
         ]
