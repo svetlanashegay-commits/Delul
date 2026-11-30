@@ -8,8 +8,8 @@ from sqlalchemy import select
 from app.models import Attempt, Quiz, User
 from app.repositories import quiz_repository
 from app.schemas.ai import ExplainRequest
-from app.services.ai_service import explain
 from app.services.errors import ConflictError, ForbiddenError, NotFoundError
+from app.services.explanation_service import explain
 
 
 @pytest.mark.parametrize("language", ["ko", "kk", "en", "ru"])

@@ -33,3 +33,5 @@
 ## AI-разбор
 
 GET /api/attempts/{attempt_id}/review — собственные опубликованные результаты. POST /api/attempts/{attempt_id}/questions/{question_id}/explanation — пояснение на ko/kk/en/ru и уточняющий вопрос. Только student-владелец; до открытия результатов 409, чужая попытка 404. AI не меняет оценку. Таблицы: attempts, quizzes, questions, answer_options, attempt_answers. Истории: US-4.
+
+POST /api/ai/generate-questions — teacher/admin, student 403. Текст 50–6000 символов, count 1–10, language kk/ru/en/ko. Возвращает source, questions, warning, prompt_version; черновик не записывается в таблицы. Спецификация: ai-feature-spec.md.

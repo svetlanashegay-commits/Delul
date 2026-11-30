@@ -129,7 +129,7 @@ async function resume(saved) {
 }
 async function loadAccount() {
   const user = await api("/auth/me"); $("account").textContent = user.full_name; $("logout").hidden = false;
-  if (user.role !== "student") {screen("catalog"); $("quiz-list").replaceChildren(element("p", "Эта страница предназначена для студентов. Управление тестами и просмотр попыток доступны через Swagger /api/docs.")); return;}
+  if (user.role !== "student") {screen("catalog"); $("teacher-ai").hidden = false; $("quiz-list").replaceChildren(element("p", "Эта страница предназначена для студентов. Управление тестами и просмотр попыток доступны через Swagger /api/docs.")); return;}
   await listTests();
 }
 $("keycloak-login").onclick = () => oidcLogin().catch(error => notice(error.message));
@@ -193,4 +193,20 @@ $("ai-ask").onclick = async () => {
     $("ai-chat").append(element("p", [data.warning, data.explanation, data.correct_answer_explanation, data.next_step].filter(Boolean).join("\n")));
     $("ai-message").value="";
   } catch(error) {notice(error.message);} finally {$("ai-ask").disabled=false;}
+};
+
+$("generate-questions").onclick = async () => {
+  const text = $("generate-text").value.trim(), count = Number($("generate-count").value);
+  if (text.length < 50 || text.length > 6000 || !Number.isInteger(count) || count < 1 || count > 10) {notice("Текст: 50–6000 символов, вопросов: 1–10."); return;}
+  $("generate-questions").disabled = true; $("generate-output").textContent="Подготовка черновика…";
+  try {
+    const data = await post("/ai/generate-questions", {text, count, language:$("generate-language").value});
+    $("generate-output").replaceChildren(element("p", `Источник: ${data.source}, промпт: ${data.prompt_version}`));
+    if (data.warning) $("generate-output").append(element("p",data.warning));
+    for (const [i,q] of data.questions.entries()) {
+      const card=element("section");card.append(element("h3",`${i+1}. ${q.text}`));
+      for (const [j,option] of q.options.entries()) card.append(element("p",`${j===q.correct_index ? "✓" : "○"} ${option}`));
+      $("generate-output").append(card);
+    }
+  } catch(error) {$("generate-output").textContent=error.message;} finally {$("generate-questions").disabled=false;}
 };

@@ -15,7 +15,7 @@
   <section id="auth" class="card"><h1>Войти в тестирование</h1>
 <p>Вход и регистрация выполняются в Keycloak. Приложение не получает пароль.</p>
 <button id="keycloak-login">Войти или зарегистрироваться</button></section>
-  <section id="catalog" hidden><p class="eyebrow">Доступные тесты</p><h1>Выберите тест</h1><div id="quiz-list" class="grid"></div></section>
+  <section id="catalog" hidden><p class="eyebrow">Доступные тесты</p><h1>Выберите тест</h1><div id="quiz-list" class="grid"></div><div id="teacher-ai" class="card" hidden><h2>AI: черновик вопросов</h2><p>Вставьте учебный текст без персональных данных. Результат нужно проверить; он не публикуется автоматически.</p><label>Текст<textarea id="generate-text" minlength="50" maxlength="6000" rows="8"></textarea></label><label>Число вопросов<input id="generate-count" type="number" min="1" max="10" value="3"></label><label>Язык<select id="generate-language"><option value="ru">Русский</option><option value="kk">Қазақша</option><option value="en">English</option><option value="ko">한국어</option></select></label><button id="generate-questions">Создать черновик</button><div id="generate-output" aria-live="polite"></div></div></section>
   <section id="rules" class="card" hidden>
     <p class="eyebrow">Перед началом</p><h1 id="rules-title"></h1>
     <ul>
